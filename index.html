@@ -103,6 +103,7 @@ function buildingCount(id){return Number($(id)?.textContent||0)}
 function happiness(){return Number(($('happiness')?.textContent||'72').replace('%',''))}
 function update(){
 const services=Object.values(state.services).filter(Boolean).length;
+state.cash=money;
 const score=Math.max(0,Math.min(100,Math.round(30+services*9+Math.min(20,buildingCount('homes')*2)+Math.min(12,buildingCount('shops')*2)+Math.min(12,buildingCount('parks')*3)+state.unlocks.length*3+(happiness()-70)*.35-state.tax*.25)));
 const levels=score>=85?'国际都市':score>=68?'区域中心':score>=48?'繁荣城镇':'新兴聚落';
 $('govlevel').textContent=levels;$('govscore').textContent=score+'/100';$('govcash').textContent=money(state.cash);$('taxlabel').textContent=state.tax+'%';$('taxrate').value=state.tax;$('researchpoints').textContent=state.research;
@@ -112,21 +113,23 @@ const goals=[['建立至少 4 个住宅区',buildingCount('homes')>=4],['建立�
 $('goals').innerHTML=goals.map(([s,ok])=>(ok?'✅ ':'⬜ ')+s).join('<br>');
 }
 $('govtoggle').onclick=()=>panel.classList.toggle('open');$('govclose').onclick=()=>panel.classList.remove('open');
-document.querySelectorAll('[data-service]').forEach(b=>b.onclick=()=>{const k=b.dataset.service;if(state.services[k]||state.cash<costs[k])return;state.cash-=costs[k];state.services[k]=true;toast('已建成：'+names[k]);update();save()});
+document.querySelectorAll('[data-service]').forEach(b=>b.onclick=()=>{const k=b.dataset.service;if(state.services[k]||state.cash<costs[k])return;money-=costs[k];state.cash=money;state.services[k]=true;toast('已建成：'+names[k]);update();save()});
 $('taxrate').oninput=e=>{state.tax=Number(e.target.value);update();save()};
 $('researchlist').onclick=e=>{const b=e.target.closest('[data-research]');if(!b)return;const r=research.find(x=>x.id===b.dataset.research);if(!r||state.unlocks.includes(r.id)||state.research<r.cost)return;state.research-=r.cost;state.unlocks.push(r.id);toast('研究完成：'+r.name);update();save()};
 function save(){try{localStorage.setItem('metropolis-governance-v1',JSON.stringify(state))}catch(e){toast('浏览器不支持本地保存')}}
 function load(){try{const s=JSON.parse(localStorage.getItem('metropolis-governance-v1')||'null');if(s&&s.services&&typeof s.cash==='number')state={...state,...s,services:{...state.services,...s.services}}}catch(e){}}
 $('govsave').onclick=()=>{save();toast('治理进度已保存在本机浏览器')};
-$('govreset').onclick=()=>{if(!confirm('确定重置治理政策、公共服务和科技研究吗？'))return;state={cash:80000,tax:10,services:{power:false,water:false,health:false,school:false,safety:false},research:0,unlocks:[],month:0};save();update();toast('治理进度已重置')};
+$('govreset').onclick=()=>{if(!confirm('确定重置治理政策、公共服务和科技研究吗？'))return;state={cash:money,tax:10,services:{power:false,water:false,health:false,school:false,safety:false},research:0,unlocks:[],month:0};save();update();toast('治理进度已重置')};
 load();update();
 setInterval(()=>{
 const homes=buildingCount('homes'),shops=buildingCount('shops'),factories=buildingCount('factories'),parks=buildingCount('parks');
 const serviceCount=Object.values(state.services).filter(Boolean).length;
 const taxIncome=(homes*240+shops*520+factories*680)*state.tax/10*(state.unlocks.includes('innovation')?1.12:1);
 const upkeep=serviceCount*320+(state.services.power?450:0)+(state.services.water?300:0);
-const net=Math.round(taxIncome-upkeep);state.cash+=net;state.month++;
-if(state.services.health&&state.services.school&&state.services.water&&state.services.power){const p=$('happiness');if(p){const v=Number(p.textContent.replace('%',''));p.textContent=Math.min(99,v+1)+'%'}}
+const net=Math.round(taxIncome-upkeep);money+=net;state.cash=money;state.month++;
+if(state.services.health&&state.services.school&&state.services.water&&state.services.power){
+if(state.unlocks.includes('efficiency'))happy=Math.min(99,happy+0.2);
+if(state.unlocks.includes('cleanwater'))happy=Math.min(99,happy+0.2);const p=$('happiness');if(p){const v=Number(p.textContent.replace('%',''));p.textContent=Math.min(99,v+1)+'%'}}
 $('govnet').textContent=(net>=0?'+':'')+money(net);if(state.month%2===0){state.research+=1;toast('城市研究点数 +1')}
 update();save();
 },24000);
