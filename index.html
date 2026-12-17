@@ -61,4 +61,74 @@ document.querySelector('#reset').onclick=()=>{if(!confirm('确定重置城市吗
 setInterval(()=>{if(paused)return;month++;const c={home:0,shop:0,factory:0,park:0};for(const v of objects.values())if(c[v.type]!==undefined)c[v.type]++;const income=c.home*850+c.shop*650+c.factory*1100-objects.size*18;money+=income;pop=Math.max(120,Math.round(120+c.home*85+c.shop*22+c.factory*18));happy=Math.max(35,Math.min(99,72+c.park*4-c.factory*3+Math.min(c.shop,5)));update();document.querySelector('#feed').innerHTML='第 '+month+' 个月结算完成。<br>本月财政收支：¥'+Math.round(income).toLocaleString('zh-CN')+'。'},12000);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera)}update();animate();
-</script></body></html>
+</script>
+<style>
+#governance{position:fixed;z-index:4;right:14px;top:96px;width:270px;max-height:calc(100vh - 125px);overflow:auto;padding:14px;background:#101b2bf2;border:1px solid #456078;border-radius:13px;box-shadow:0 12px 36px #0007;display:none;backdrop-filter:blur(14px)}
+#governance.open{display:block}#governance h3{margin:0 0 10px;font-size:14px}#governance h4{margin:14px 0 7px;color:#a9c3d6;font-size:12px}
+.govrow{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #304258;color:#a9bacb;font-size:12px}.govrow b{color:#f0f6fb}.govbtn{width:100%;margin-top:6px;text-align:left;font-size:12px}.govbtn:disabled{opacity:.4;cursor:not-allowed}.govrange{width:100%;accent-color:#61d6b3}.govsmall{font-size:11px;color:#9aabc0;line-height:1.5}.govtag{display:inline-block;padding:2px 6px;border-radius:5px;background:#1d5147;color:#bff7e5;font-size:10px}
+#govtoggle{position:fixed;z-index:5;right:14px;bottom:58px;background:#173c37;border-color:#4c9c85}
+@media(max-width:760px){#governance{top:205px;right:8px;width:min(270px,calc(100vw - 16px));max-height:calc(100vh - 260px)}#govtoggle{bottom:64px;right:8px}}
+</style>
+<button id="govtoggle">⚙ 城市治理</button>
+<aside id="governance">
+<div style="display:flex;align-items:center;justify-content:space-between"><h3>🏛 城市治理中心</h3><button id="govclose" style="padding:3px 8px">✕</button></div>
+<div class="govrow"><span>城市发展等级</span><b id="govlevel">新兴聚落</b></div>
+<div class="govrow"><span>城市评分</span><b id="govscore">--</b></div>
+<div class="govrow"><span>治理预算余额</span><b id="govcash">¥80,000</b></div>
+<div class="govrow"><span>月度治理收支</span><b id="govnet">¥0</b></div>
+<h4>公共服务投资</h4>
+<div class="govrow"><span>电力覆盖</span><b id="powerstat">基础供电</b></div><button class="govbtn" data-service="power">⚡ 建设电力设施 · ¥12,000</button>
+<div class="govrow"><span>供水覆盖</span><b id="waterstat">基础供水</b></div><button class="govbtn" data-service="water">💧 建设净水厂 · ¥10,000</button>
+<div class="govrow"><span>医疗服务</span><b id="healthstat">未建立</b></div><button class="govbtn" data-service="health">🏥 建设社区医院 · ¥15,000</button>
+<div class="govrow"><span>教育服务</span><b id="schoolstat">未建立</b></div><button class="govbtn" data-service="school">🏫 建设学校 · ¥13,000</button>
+<div class="govrow"><span>治安服务</span><b id="safetystat">未建立</b></div><button class="govbtn" data-service="safety">🚓 建设警务中心 · ¥9,000</button>
+<h4>城市财政政策</h4><div class="govrow"><span>综合税率</span><b id="taxlabel">10%</b></div><input id="taxrate" class="govrange" type="range" min="5" max="20" value="10">
+<p class="govsmall">税率提高会增加财政收入，但可能降低居民幸福度与商业吸引力。</p>
+<h4>科技研究</h4><div class="govrow"><span>研究点数</span><b id="researchpoints">0</b></div><div id="researchlist"></div>
+<h4>发展目标</h4><div id="goals" class="govsmall"></div>
+<div style="display:flex;gap:7px;margin-top:12px"><button id="govsave" style="flex:1">保存治理进度</button><button id="govreset" style="flex:1">重置治理</button></div>
+<p class="govsmall">治理进度保存在当前浏览器。城市建筑存档功能将在后续版本接入。</p>
+</aside>
+<script>
+(()=>{
+const $=id=>document.getElementById(id), panel=$('governance'),costs={power:12000,water:10000,health:15000,school:13000,safety:9000};
+const names={power:'电力设施',water:'净水厂',health:'社区医院',school:'学校',safety:'警务中心'};
+let state={cash:80000,tax:10,services:{power:false,water:false,health:false,school:false,safety:false},research:0,unlocks:[],month:0};
+const research=[{id:'efficiency',name:'节能电网',cost:4,desc:'电力维护费用降低，城市幸福度 +2。'},{id:'cleanwater',name:'循环净水',cost:5,desc:'供水效率提升，幸福度 +2。'},{id:'transit',name:'智慧交通',cost:7,desc:'交通效率提升，城市评分 +5。'},{id:'medicine',name:'公共卫生',cost:8,desc:'医疗覆盖带来额外人口吸引力。'},{id:'innovation',name:'产业创新',cost:10,desc:'商业与工业税收提升 12%。'}];
+const money=n=>'¥'+Math.round(n).toLocaleString('zh-CN');
+function buildingCount(id){return Number($(id)?.textContent||0)}
+function happiness(){return Number(($('happiness')?.textContent||'72').replace('%',''))}
+function update(){
+const services=Object.values(state.services).filter(Boolean).length;
+const score=Math.max(0,Math.min(100,Math.round(30+services*9+Math.min(20,buildingCount('homes')*2)+Math.min(12,buildingCount('shops')*2)+Math.min(12,buildingCount('parks')*3)+state.unlocks.length*3+(happiness()-70)*.35-state.tax*.25)));
+const levels=score>=85?'国际都市':score>=68?'区域中心':score>=48?'繁荣城镇':'新兴聚落';
+$('govlevel').textContent=levels;$('govscore').textContent=score+'/100';$('govcash').textContent=money(state.cash);$('taxlabel').textContent=state.tax+'%';$('taxrate').value=state.tax;$('researchpoints').textContent=state.research;
+for(const k of Object.keys(names)){$(k+'stat').textContent=state.services[k]?'已覆盖':'未建立';const b=document.querySelector('[data-service="'+k+'"]');b.disabled=state.services[k]||state.cash<costs[k];b.textContent=state.services[k]?'✓ '+names[k]+' · 已建成':({power:'⚡ 建设电力设施',water:'💧 建设净水厂',health:'🏥 建设社区医院',school:'🏫 建设学校',safety:'🚓 建设警务中心'}[k])+' · '+money(costs[k])}
+$('researchlist').innerHTML=research.map(r=>{const done=state.unlocks.includes(r.id);return '<button class="govbtn" data-research="'+r.id+'" '+(done||state.research<r.cost?'disabled':'')+'>'+ (done?'✓ ':'🔬 ')+r.name+' · '+r.cost+' 点<br><span class="govsmall">'+r.desc+'</span></button>'}).join('');
+const goals=[['建立至少 4 个住宅区',buildingCount('homes')>=4],['建立至少 2 个商业区',buildingCount('shops')>=2],['建设电力设施与净水厂',state.services.power&&state.services.water],['完善医疗与教育',state.services.health&&state.services.school],['研究任意两项科技',state.unlocks.length>=2]];
+$('goals').innerHTML=goals.map(([s,ok])=>(ok?'✅ ':'⬜ ')+s).join('<br>');
+}
+$('govtoggle').onclick=()=>panel.classList.toggle('open');$('govclose').onclick=()=>panel.classList.remove('open');
+document.querySelectorAll('[data-service]').forEach(b=>b.onclick=()=>{const k=b.dataset.service;if(state.services[k]||state.cash<costs[k])return;state.cash-=costs[k];state.services[k]=true;toast('已建成：'+names[k]);update();save()});
+$('taxrate').oninput=e=>{state.tax=Number(e.target.value);update();save()};
+$('researchlist').onclick=e=>{const b=e.target.closest('[data-research]');if(!b)return;const r=research.find(x=>x.id===b.dataset.research);if(!r||state.unlocks.includes(r.id)||state.research<r.cost)return;state.research-=r.cost;state.unlocks.push(r.id);toast('研究完成：'+r.name);update();save()};
+function save(){try{localStorage.setItem('metropolis-governance-v1',JSON.stringify(state))}catch(e){toast('浏览器不支持本地保存')}}
+function load(){try{const s=JSON.parse(localStorage.getItem('metropolis-governance-v1')||'null');if(s&&s.services&&typeof s.cash==='number')state={...state,...s,services:{...state.services,...s.services}}}catch(e){}}
+$('govsave').onclick=()=>{save();toast('治理进度已保存在本机浏览器')};
+$('govreset').onclick=()=>{if(!confirm('确定重置治理政策、公共服务和科技研究吗？'))return;state={cash:80000,tax:10,services:{power:false,water:false,health:false,school:false,safety:false},research:0,unlocks:[],month:0};save();update();toast('治理进度已重置')};
+load();update();
+setInterval(()=>{
+const homes=buildingCount('homes'),shops=buildingCount('shops'),factories=buildingCount('factories'),parks=buildingCount('parks');
+const serviceCount=Object.values(state.services).filter(Boolean).length;
+const taxIncome=(homes*240+shops*520+factories*680)*state.tax/10*(state.unlocks.includes('innovation')?1.12:1);
+const upkeep=serviceCount*320+(state.services.power?450:0)+(state.services.water?300:0);
+const net=Math.round(taxIncome-upkeep);state.cash+=net;state.month++;
+if(state.services.health&&state.services.school&&state.services.water&&state.services.power){const p=$('happiness');if(p){const v=Number(p.textContent.replace('%',''));p.textContent=Math.min(99,v+1)+'%'}}
+$('govnet').textContent=(net>=0?'+':'')+money(net);if(state.month%2===0){state.research+=1;toast('城市研究点数 +1')}
+update();save();
+},24000);
+setInterval(update,3000);
+})();
+</script>
+
+</body></html>
