@@ -19,7 +19,8 @@ Then visit `http://localhost:8000`.
 - Track population, city treasury, monthly income and happiness.
 - Pause/resume the simulation, demolish tiles, or reset the starter city.
 - City Governance Center: public-service investments, tax policy, research and development goals.
-- Governance settings and progress are saved in the current browser's local storage.
+- City layout, treasury, population and simulation month autosave in the current browser's local storage.
+- Governance services, tax policy and research progress are also saved locally.
 
 ## Controls
 
